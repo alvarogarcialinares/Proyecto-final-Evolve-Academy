@@ -1,0 +1,4 @@
+modelo,iteraciones,limite_iteraciones,aviso_convergencia,detalle
+DummyClassifier,,,False,
+Regresion_logistica,778.0,2000.0,False,
+Random_Forest,,,False,

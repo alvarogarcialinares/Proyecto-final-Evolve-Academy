@@ -1,0 +1,4 @@
+particion,vehiculos,filas,positivos,negativos,proporcion_positivos,vehiculos_con_positivos
+train,3500,137504,4125,133379,0.029999127298114964,359
+validation,750,29521,957,28564,0.032417601029775416,77
+test,750,28330,976,27354,0.03445111189551712,77

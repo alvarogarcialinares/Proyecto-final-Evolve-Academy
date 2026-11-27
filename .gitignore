@@ -6,6 +6,16 @@
 data/**/*.csv
 data/**/*.parquet
 
+# Excluir todos los archivos de datos locales (incluidos originales comprimidos)
+data/raw/**
+data/processed/**
+
+# Mantener marcadores de carpetas, si existen
+!data/raw/**/
+!data/raw/**/.gitkeep
+!data/processed/**/
+!data/processed/**/.gitkeep
+
 # Mantener la documentación de datos
 !data/README.md
 
@@ -35,6 +45,19 @@ env/
 .cache/
 huggingface/
 models/
+*.joblib
+*.pkl
+*.pickle
+
+# Los resultados agregados de results/ se versionan como evidencias.
+# No guardar datos completos ni predicciones individuales en esa carpeta.
+
+# =========================
+# Secretos y configuración local
+# =========================
+.env
+.env.*
+!.env.example
 
 # =========================
 # Archivos temporales
