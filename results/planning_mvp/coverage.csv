@@ -1,0 +1,4 @@
+cutoff,vehicles,alerts,known,positives,study_ended
+50.0,3502,7,3502,16,0
+100.0,3529,96,2939,64,21
+150.0,3532,321,2204,77,685

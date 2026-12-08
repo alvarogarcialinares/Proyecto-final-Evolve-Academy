@@ -1,0 +1,28 @@
+name: component-x-demo
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:8501:8501"
+    volumes:
+      - inspections:/var/lib/componentx
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+  mlflow:
+    profiles: ["mlops"]
+    build:
+      context: .
+      dockerfile: Dockerfile.mlflow
+    ports:
+      - "127.0.0.1:5001:5000"
+    volumes:
+      - tracking:/mlflow
+volumes:
+  inspections:
+  tracking:

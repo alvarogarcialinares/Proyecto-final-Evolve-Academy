@@ -1,0 +1,10 @@
+FROM python:3.12-slim
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+WORKDIR /opt/componentx
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
+COPY requirements-runtime.txt ./
+RUN python -m pip install --no-cache-dir -r requirements-runtime.txt && python -m pip check
+COPY requirements-mlflow.txt ./
+RUN python -m venv /opt/mlflow-env && /opt/mlflow-env/bin/python -m pip install --no-cache-dir -r requirements-mlflow.txt && /opt/mlflow-env/bin/python -m pip check
+WORKDIR /seed
+CMD ["/opt/mlflow-env/bin/python", "scripts/inicializar_mlflow.py"]

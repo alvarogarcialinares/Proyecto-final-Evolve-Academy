@@ -1,0 +1,112 @@
+{
+  "status": "evaluado_pendiente_revision_mvp",
+  "test_evaluated": true,
+  "model": "LightGBM_temporal_regularizado",
+  "artifact": "models\\scania_lightgbm_temporal_regularizado_mvp_v2.joblib",
+  "artifact_sha256": "d698b89fa53899c800693fe09f1bf987fd4ab9a2e53f5198963c52bf38ef1d25",
+  "partition_sha256": "4d919c5b9cfc01c1450777993daeb82d874221a32dbcb6fa349c91eb18949aba",
+  "selection_sha256": "6fde80622af4512324d271e0427194167fa87117de5e5e15cfac5dd8dc7c548c",
+  "threshold": 0.09287107878581426,
+  "policy": "precision_recall40",
+  "prediction_horizon": 48,
+  "score_kind": "uncalibrated_risk_score",
+  "test_rows": 137556,
+  "test_vehicles_reserved": 3533,
+  "positive_prevalence": 0.027138038326208962,
+  "validation_metrics": {
+    "model": "LightGBM_temporal_regularizado",
+    "policy": "precision_recall40",
+    "fit_seconds": 117.66,
+    "threshold": 0.09287107878581426,
+    "AP": 0.1662507308639865,
+    "ROC_AUC": 0.849143985462118,
+    "precision": 0.1829209121785541,
+    "recall": 0.4007440871644964,
+    "F2": 0.3236607142857143,
+    "alert_rate": 0.0596963048247996,
+    "TP": 1508,
+    "FP": 6736,
+    "FN": 2255,
+    "TN": 127600
+  },
+  "test_metrics": [
+    {
+      "model": "LightGBM_temporal_regularizado",
+      "policy": "precision_recall40",
+      "threshold": 0.09287107878581426,
+      "AP": 0.17483864803805396,
+      "ROC_AUC": 0.830900420162485,
+      "precision": 0.16865953429830083,
+      "recall": 0.3589606214840611,
+      "F2": 0.2928705686934476,
+      "alert_rate": 0.057758294803570906,
+      "TP": 1340,
+      "FP": 6605,
+      "FN": 2393,
+      "TN": 127218
+    },
+    {
+      "model": "Random_Forest_v2",
+      "policy": "precision_recall40",
+      "threshold": 0.36861810056220373,
+      "AP": 0.0983814878176797,
+      "ROC_AUC": 0.7974681969884299,
+      "precision": 0.09847556825915339,
+      "recall": 0.38762389499062416,
+      "F2": 0.2442111658678188,
+      "alert_rate": 0.10682194887900201,
+      "TP": 1447,
+      "FP": 13247,
+      "FN": 2286,
+      "TN": 120576
+    },
+    {
+      "model": "Random_Forest_v2",
+      "policy": "original",
+      "threshold": 0.2696294331973453,
+      "AP": 0.0983814878176797,
+      "ROC_AUC": 0.7974681969884299,
+      "precision": 0.08155634989112125,
+      "recall": 0.5317439057058666,
+      "F2": 0.25273102289221056,
+      "alert_rate": 0.1769388467242432,
+      "TP": 1985,
+      "FP": 22354,
+      "FN": 1748,
+      "TN": 111469
+    }
+  ],
+  "vehicle_metrics": [
+    {
+      "model": "LightGBM_temporal_regularizado",
+      "policy": "precision_recall40",
+      "vehicles_evaluable": 3533,
+      "vehicles_with_positive_reading": 331,
+      "vehicles_detected_in_horizon": 160,
+      "vehicles_alerted": 691,
+      "vehicle_detection_recall": 0.48338368580060426
+    },
+    {
+      "model": "Random_Forest_v2",
+      "policy": "precision_recall40",
+      "vehicles_evaluable": 3533,
+      "vehicles_with_positive_reading": 331,
+      "vehicles_detected_in_horizon": 157,
+      "vehicles_alerted": 938,
+      "vehicle_detection_recall": 0.4743202416918429
+    },
+    {
+      "model": "Random_Forest_v2",
+      "policy": "original",
+      "vehicles_evaluable": 3533,
+      "vehicles_with_positive_reading": 331,
+      "vehicles_detected_in_horizon": 205,
+      "vehicles_alerted": 1363,
+      "vehicle_detection_recall": 0.6193353474320241
+    }
+  ],
+  "python": "3.12.0",
+  "scikit_learn": "1.8.0",
+  "lightgbm": "4.6.0",
+  "evaluated_at_utc": "2026-12-07T14:17:58.839418+00:00"
+}

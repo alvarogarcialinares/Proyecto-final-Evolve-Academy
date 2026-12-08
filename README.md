@@ -1,144 +1,208 @@
-# Proyecto Final — Data Science e IA
+# Component X — Fleet Maintenance Intelligence
 
-## SCANIA Component X — Mantenimiento predictivo de vehículos industriales
+**Mantenimiento predictivo de vehículos industriales · MVP académico**
 
-Proyecto desarrollado para el Máster en Data Science e Inteligencia Artificial de Evolve Academy.
+Proyecto final del Máster en Data Science e Inteligencia Artificial de Evolve Academy. Component X integra un modelo de Machine Learning con una aplicación de apoyo a la planificación de inspecciones y una infraestructura reproducible de MLOps.
 
-## Objetivo del proyecto
+El sistema anticipa una **reparación observada del componente X dentro de las próximas 48 unidades temporales del dataset** a partir de las lecturas operativas y especificaciones disponibles. Estas unidades no equivalen a horas, días ni kilómetros. La puntuación del modelo no es una probabilidad calibrada de avería. El técnico conserva la decisión de inspeccionar; la aplicación no diagnostica averías ni ordena intervenciones automáticamente.
 
-Desarrollar una solución de apoyo a la decisión que permita al responsable de mantenimiento de una flota priorizar inspecciones del componente X mediante datos operativos reales.
+## Resultados principales
 
-La primera versión aborda una clasificación binaria por vehículo e instante: anticipar una reparación observada dentro de las próximas **48 unidades temporales del dataset**. Estas unidades no equivalen a horas ni días. El modelo produce una puntuación de riesgo no calibrada y una alerta; no diagnostica averías ni ordena intervenciones automáticamente.
+| Indicador | Resultado |
+|---|---:|
+| Vehículos del conjunto de entrenamiento original del dataset utilizados en el flujo de preparación | 23.550 |
+| Lecturas procesadas | 1.122.452 |
+| Predictores originales / temporales | 114 / 326 |
+| Lecturas etiquetadas para entrenar LightGBM | 644.403 |
+| Vehículos reservados para test independiente | 3.533 |
+| Flota histórica de demostración | 1.000 vehículos |
+| Lecturas en la demostración | 18.808 |
+| Alertas en la demostración | 26 (12 nuevas y 14 persistentes) |
 
-## Estado actual
+### Evaluación independiente
 
-- **Entrega 01 — Ideas de producto:** definición del problema y selección de mantenimiento predictivo.
-- **Entrega 02 — Datos y preparación:** flujo Bronze → Silver → Gold y revisión del muestreo y los controles de calidad a partir del feedback docente.
-- **Entrega 03 — Machine Learning:** entrenamiento, validación y evaluación de un baseline, regresión logística y Random Forest. La revisión v2 corrige la convergencia de la regresión logística y el análisis de intervalos temporales.
-- **Entrega 04 — Diseño del frontal y UX:** diseño y justificación del monitor de flota, con mockup estático en PNG y HTML. Implementación funcional pendiente.
-- **TFM definitivo:** ampliación de datos, mejoras predictivas, integración del MVP y MLOps, pendientes.
+Comparación sobre 137.556 lecturas etiquetadas del mismo conjunto de test, con umbrales fijados previamente en validación siguiendo el criterio de máxima precisión con recall mínimo del 40 %.
+
+| Métrica | Random Forest v2 | LightGBM temporal regularizado |
+|---|---:|---:|
+| Precision | 9,85 % | **16,87 %** |
+| Recall | **38,76 %** | 35,90 % |
+| Average Precision (AP) | 0,0984 | **0,1748** |
+| ROC-AUC | 0,7975 | **0,8309** |
+| F2 | 0,2442 | **0,2929** |
+| Verdaderos positivos | 1.447 | 1.340 |
+| Falsos positivos | 13.247 | **6.605** |
+| Vehículos detectados dentro del horizonte | 157/331 | **160/331** |
+| Vehículos alertados | 938 | **691** |
+
+El candidato definitivo mejora la precisión relativa un **71,3 %** (+7,02 puntos porcentuales) y reduce un **50,14 %** los falsos positivos por lectura. A cambio, pierde 107 verdaderos positivos por lectura y su recall en test no alcanza el objetivo de validación del 40 %. La reducción de falsas alertas no equivale a un ahorro económico o una reducción demostrada de reparaciones reales.
+
+![Comparación de las curvas de precisión y recall en test independiente](results/machine_learning_mvp_test/precision_recall_test.png)
+
+[Tabla de métricas](results/machine_learning_mvp_test/test_metrics.csv) · [Métricas por vehículo](results/machine_learning_mvp_test/test_vehicle_metrics.csv) · [Metadatos de evaluación](results/machine_learning_mvp_test/evaluation.json)
+
+## Demostración del producto
+
+El MVP v3 utiliza Streamlit y una flota histórica anonimizada, seleccionada reproduciblemente de validación con corte temporal 100. Calcula las puntuaciones con el modelo entrenado y verifica su equivalencia con la referencia. No está conectado a una flota real ni representa telemetría en directo.
+
+| Área | Funcionalidad |
+|---|---|
+| Operativa | **Monitor de flota:** indicadores, búsqueda, filtros, ordenación y detalle individual. |
+| Operativa | **Centro de alertas:** detección de cruces y persistencia del umbral, creación manual de inspecciones. |
+| Operativa | **Planificación:** propuesta por riesgo descendente, capacidad configurable, confirmación y exportación CSV. |
+| Operativa | **Órdenes de inspección:** estados, resultados, observaciones, prevención de duplicados y persistencia SQLite. |
+| Técnica | **Calidad de datos:** esquema, integridad, valores ausentes, cobertura y antigüedad de las lecturas. |
+| Técnica | **Información del sistema:** identificación del modelo, umbral, métricas y trazabilidad. |
+
+El estado predictivo y el estado de inspección son independientes. Una inspección cerrada no modifica la puntuación; se excluye de nuevas propuestas automáticas sobre la misma lectura. Los resultados de inspección registrados en la aplicación son datos de la demostración, no reparaciones observadas del dataset.
+
+## Arranque rápido con Docker
+
+El artefacto de distribución es `ComponentX_Entrega.zip` (aproximadamente 26 MiB), separado del código fuente. Consultar [Releases del repositorio](https://github.com/alvarogarcialinares/Proyecto-final-Evolve-Academy/releases) para obtener el paquete de la versión de entrega, una vez publicado. El repositorio por sí solo no contiene los modelos ni la flota de demostración.
+
+Requisitos: Docker Desktop o Docker Engine con contenedores Linux, Docker Compose, acceso a Internet durante la primera construcción, espacio libre y puertos 8501 y 5001 disponibles. No se necesita instalar Python en el anfitrión ni descargar el dataset completo para utilizar el ZIP.
+
+1. Extraer el ZIP y abrir una terminal dentro de `ComponentX_Entrega/`, donde se encuentra `compose.yaml`.
+2. Construir y arrancar la aplicación:
+
+   ```bash
+   docker compose up --build -d app
+   ```
+
+3. Abrir [http://localhost:8501](http://localhost:8501). Con un volumen nuevo deben aparecer 1.000 vehículos, 26 alertas, 14 persistentes y cero órdenes abiertas.
+
+### MLOps opcional
+
+Desde la misma carpeta extraída:
+
+```bash
+docker compose --profile mlops up --build -d mlflow
+docker compose --profile mlops run --build --rm mlflow-init
+```
+
+Abrir [http://localhost:5001](http://localhost:5001). El inicializador reconstruye retrospectivamente las cinco ejecuciones experimentales a partir de métricas y artefactos, sin reentrenar. Registra el modelo `ComponentX_Risk` con alias `@demo` (versión 1 en un registro nuevo), comprueba el paquete descargado mediante el entorno de inferencia y mantiene aisladas las dependencias de MLflow.
+
+```bash
+docker compose --profile mlops ps
+docker compose --profile mlops down
+```
+
+Los volúmenes mantienen las órdenes de inspección y el registro de MLflow entre recreaciones de contenedores. No utilizar `down -v` salvo que se quiera borrar explícitamente esos datos. Los servicios se publican en localhost. La aplicación no depende de que MLflow esté activo y utiliza el artefacto local verificado, no un modelo servido por MLflow en tiempo real.
+
+Más información: [instrucciones de distribución](deploy/README_ENTREGA.md) y [Docker de desarrollo](deploy/README_DOCKER.md). El ZIP incluye un inventario SHA-256, modelos, datos reducidos y dependencias; no incluye datos completos de entrenamiento ni bases de datos del desarrollador. Cargar únicamente modelos joblib de origen confiable.
+
+## Metodología de datos y Machine Learning
+
+El trabajo amplía la muestra inicial de 5.000 vehículos a los 23.550 disponibles en el conjunto de entrenamiento original de Scania. El flujo Bronze → Silver → Gold conserva las lecturas mediante procesamiento por bloques, validación de claves, uniones controladas y almacenamiento Parquet. Se generan 212 predictores temporales adicionales utilizando únicamente información disponible hasta cada lectura.
+
+La división por vehículo evita compartir historiales entre particiones. Los 3.533 vehículos reservados para test no pertenecen a la muestra inicial de 5.000. El test oficial separado del dataset no se utiliza.
+
+| Partición | Vehículos | Lecturas | Etiquetas conocidas |
+|---|---:|---:|---:|
+| Entrenamiento | 16.485 | 786.311 | 644.403 |
+| Validación | 3.532 | 168.391 | 138.099 |
+| Test independiente | 3.533 | 167.750 | 137.556 |
+
+Las etiquetas se construyen utilizando el tiempo hasta la reparación observada y el seguimiento disponible. Se excluyen del aprendizaje y de las métricas supervisadas las lecturas con resultado desconocido. Los metadatos de reparación futura no forman parte de los predictores.
+
+### Selección del modelo
+
+| Candidato | Precision en validación | Recall en validación | AP |
+|---|---:|---:|---:|
+| Random Forest v2 (referencia) | 9,95 % | 40,02 % | 0,1108 |
+| LightGBM base | 16,10 % | 40,15 % | 0,1434 |
+| LightGBM temporal | 17,24 % | 40,10 % | 0,1582 |
+| LightGBM temporal profundo | 17,88 % | 40,21 % | 0,1665 |
+| LightGBM temporal regularizado | **18,29 %** | 40,07 % | 0,1663 |
+
+El candidato regularizado se elige por su precisión en el punto de funcionamiento definido, no exclusivamente por AP. El umbral congelado es aproximadamente `0.092871`. El test independiente se consulta después de la selección y no se emplea para reajustar el umbral.
+
+La comparación exploratoria de estrategias de planificación utiliza tres cortes históricos (50, 100, 150) y capacidades de 5, 10 y 20 inspecciones sobre validación. La persistencia obtiene mejores resultados observados entre casos conocidos, pero la muestra es pequeña, hay vehículos repetidos y seguimiento insuficiente. Se conserva la estrategia por riesgo descendente como política predeterminada del MVP. Ver [comparación de planificación](docs/06_comparacion_planificacion.md).
 
 ## Estructura del repositorio
 
-Estructura prevista para cerrar la Entrega 04 (las carpetas de datos y modelos son locales; se muestran únicamente los archivos relevantes).
-
 ```text
 .
-├── README.md
-├── .gitignore
-├── requirements.txt
-├── docs/
-│   ├── entregas/
-│   │   ├── 01_ideas_producto.md
-│   │   ├── 02_datos_y_preparacion_scania.md
-│   │   ├── 03_machine_learning.md
-│   │   └── 04_diseno_frontal_ux.md
-│   └── assets/
-│       ├── mockup_dashboard.png
-│       └── mockup_dashboard.html
-├── notebooks/
-│   ├── 01_preparacion_datos_scania.ipynb
-│   ├── 01_preparacion_datos_scania_revisado.ipynb
-│   ├── 02_machine_learning_scania.ipynb
-│   └── 02_machine_learning_scania_v2.ipynb
-├── data/
-│   ├── README.md
-│   ├── raw/scania/                  # local
-│   └── processed/                   # local
-├── results/
-│   ├── machine_learning/            # experimento inicial
-│   └── machine_learning_v2/         # revisión de referencia
-└── models/                         # local
+├── app/                 # Interfaz Streamlit
+├── src/                 # Variables, inferencia, planificación y persistencia
+├── notebooks/           # Preparación, entrenamiento, evaluación y demo
+├── results/             # Métricas agregadas y gráficos
+├── docs/                # Entregas, decisiones y documentación
+├── scripts/             # Registro MLflow y generación de paquetes
+├── deploy/              # Dockerfiles, Compose y scripts de inicialización
+├── tests/               # Pruebas automatizadas
+├── .streamlit/          # Configuración visual
+├── data/                # Instrucciones y datos locales excluidos de Git
+├── models/              # Artefactos locales excluidos de Git
+├── requirements.txt     # Dependencias de investigación inicial
+├── requirements-runtime.txt
+└── requirements-mlflow.txt
 ```
 
-## Entrega 02 — Datos y preparación
+### Itinerario de investigación
 
-La preparación contempla la fuente, viabilidad, condiciones de utilización, privacidad, transformación y riesgos de los datos. El notebook revisado selecciona aleatoriamente 5.000 vehículos del conjunto original de entrenamiento (semilla 42) y conserva su historial disponible, mediante lectura por bloques y controles de cardinalidad y calidad.
+Se conservan los notebooks iniciales para documentar la evolución del proyecto. Para reproducir la fase final con los datos originales:
 
-El Gold resultante contiene 238.034 observaciones de 5.000 vehículos y 119 columnas. Se generan el Gold de trabajo y una muestra reducida de 200 vehículos para inspección.
+| Orden | Notebook |
+|---|---|
+| 1 | [01_preparacion_datos_scania_revisado](notebooks/01_preparacion_datos_scania_revisado.ipynb) |
+| 2 | [02_machine_learning_scania_v2](notebooks/02_machine_learning_scania_v2.ipynb) |
+| 3 | [03_preparacion_datos_mvp](notebooks/03_preparacion_datos_mvp.ipynb) |
+| 4 | [04_variables_temporales_mvp](notebooks/04_variables_temporales_mvp.ipynb) |
+| 5 | [05_entrenamiento_modelos_mvp](notebooks/05_entrenamiento_modelos_mvp.ipynb) |
+| 6 | [06_optimizacion_modelos_mvp](notebooks/06_optimizacion_modelos_mvp.ipynb) |
+| 7 | [07_evaluacion_independiente_mvp](notebooks/07_evaluacion_independiente_mvp.ipynb) |
+| 8 | [08_preparacion_demo_mvp](notebooks/08_preparacion_demo_mvp.ipynb) |
+| 9 | [09_comparacion_planificacion_mvp](notebooks/09_comparacion_planificacion_mvp.ipynb) |
 
-- [Documento de la Entrega 02](docs/entregas/02_datos_y_preparacion_scania.md)
-- [Notebook de preparación revisado](notebooks/01_preparacion_datos_scania_revisado.ipynb)
+Utilizar Python 3.12 y las versiones de [requirements-runtime.txt](requirements-runtime.txt), junto con las dependencias de investigación de [requirements.txt](requirements.txt) y un kernel Jupyter del mismo entorno. Descargar los tres CSV originales siguiendo [data/README.md](data/README.md). Ejecutar los notebooks en orden desde un espacio de trabajo limpio; los artefactos existentes y sus hashes pueden requerir conservarse o regenerarse conjuntamente. La regeneración requiere más recursos que el arranque de la demo. Los tiempos de entrenamiento pueden variar según el equipo.
 
-## Entrega 03 — Machine Learning
+MLflow 3.18.0 utiliza un entorno separado con [requirements-mlflow.txt](requirements-mlflow.txt). Los scripts `registrar_experimentos_mlflow.py` y `registrar_modelo_mvp.py` importan resultados previos, verifican artefactos y registran el modelo. El script `preparar_entrega_componentx.py` genera el ZIP a partir de los artefactos locales ya disponibles. La distribución y la reproducción de la investigación son dos procedimientos distintos.
 
-El experimento utiliza 195.355 observaciones con etiqueta conocida (6.058 positivas, 3,10 %). Se excluyen del aprendizaje las observaciones cuyo seguimiento no permite determinar el resultado dentro del horizonte. Los predictores se limitan a información disponible en el instante de predicción; los metadatos de reparación futura se usan únicamente para etiquetar y evaluar.
+## Arquitectura y comprobaciones
 
-La partición 70/15/15 se realiza por vehículo para evitar compartir trayectorias entre entrenamiento, validación y test. El preprocesamiento se ajusta con entrenamiento; la selección de modelo y umbral se realiza en validación. Se prioriza Average Precision (AP) debido al desbalance de clases.
+```mermaid
+flowchart LR
+    A[Datos Scania] --> B[Bronze / Silver / Gold]
+    B --> C[Variables temporales]
+    C --> D[Entrenamiento y validación]
+    D --> E[Test independiente]
+    D --> F[Modelo congelado]
+    F --> G[Inferencia local]
+    G --> H[Aplicación Streamlit]
+    H --> I[(SQLite: inspecciones)]
+    D --> J[MLflow Tracking]
+    F --> K[Model Registry]
+    J --> K
+```
 
-### Resultados de test interno — v2
+Docker Compose aísla la aplicación de MLflow y mantiene sus datos en volúmenes independientes. Las pruebas unitarias se ejecutan durante la construcción de la imagen de la aplicación. Se han comprobado el arranque Windows/Linux, la equivalencia predictiva, el flujo de inspecciones, la persistencia tras recrear contenedores y la inicialización de MLflow desde una extracción del ZIP con volúmenes nuevos. La prueba integral se realizó en el mismo ordenador y aprovechó caché de Docker; no equivale a una instalación verificada en otro equipo.
 
-| Modelo | AP | ROC-AUC | Precision | Recall | F2 |
-|---|---:|---:|---:|---:|---:|
-| DummyClassifier | 0,0345 | 0,5000 | 0,00 % | 0,00 % | 0,0000 |
-| Regresión logística | 0,0910 | 0,6952 | 7,59 % | 38,63 % | 0,2125 |
-| Random Forest | 0,1356 | 0,7726 | 10,29 % | 53,59 % | 0,2910 |
+## Evolución, alcance y limitaciones
 
-Random Forest se selecciona como **candidato experimental** por su AP en validación. Con el umbral fijado en validación (aproximadamente 0,2696), detecta al menos una vez a 48 de 77 vehículos con ventanas positivas conocidas en test (62,34 %). No obstante, la baja precisión y las falsas alertas impiden considerar el modelo validado para uso industrial autónomo.
+- [Entrega 01 — Ideas de producto](docs/entregas/01_ideas_producto.md).
+- [Entrega 02 — Datos y preparación](docs/entregas/02_datos_y_preparacion_scania.md).
+- [Entrega 03 — Machine Learning](docs/entregas/03_machine_learning.md).
+- [Entrega 04 — Diseño del frontal y UX](docs/entregas/04_diseno_frontal_ux.md). Su mockup original contiene datos ficticios; el MVP final utiliza una muestra real histórica.
+- [Alcance del MVP y decisiones de diseño](docs/05_alcance_mvp_y_decisiones.md).
+- [Comparación de estrategias de planificación](docs/06_comparacion_planificacion.md).
 
-La v2 reutiliza las particiones de v1 para verificar las correcciones; no constituye una nueva evaluación independiente. El test oficial del dataset no se ha utilizado. Para las mejoras posteriores se reservará una evaluación independiente.
+El modelo es experimental: precisión y recall todavía modestos, etiquetas parcialmente censuradas, variables anonimizadas y puntuaciones no calibradas. No se ha demostrado utilidad industrial autónoma, causalidad, ahorro económico ni generalización a flotas externas. La antigüedad de las lecturas limita la interpretación de alertas históricas. Las dependencias principales están fijadas, pero las transitivas y la etiqueta base de Python no están completamente bloqueadas. MLflow importa retrospectivamente los resultados y el contenedor inicializador no registra automáticamente el commit Git de origen.
 
-- [Documento de la Entrega 03](docs/entregas/03_machine_learning.md)
-- [Notebook inicial](notebooks/02_machine_learning_scania.ipynb)
-- [Notebook v2 de referencia](notebooks/02_machine_learning_scania_v2.ipynb)
-- Evidencias: tablas, gráficos y metadatos en `results/machine_learning_v2/`.
-- Modelo reproducible local: `models/scania_risk_candidate_v2.joblib`.
+Posibles ampliaciones: calibración, validación externa y prospectiva, comparación más extensa de políticas de planificación, historiales visuales, integración de nuevas fuentes de datos y seguimiento de cambios de distribución. Las decisiones y exclusiones iniciales se conservan en el documento de alcance.
 
-## Entrega 04 — Diseño del frontal y experiencia de usuario
+## Datos y atribución
 
-El diseño **Component X — Monitor de flota** plantea una interfaz de apoyo al responsable de mantenimiento. Incluye indicadores por vehículo, un listado ordenable con búsqueda y filtros, y un panel de detalle con puntuación, alerta e historial de puntuaciones. El objetivo es facilitar la priorización de inspecciones, manteniendo la decisión final bajo supervisión humana.
+**SCANIA Component X Dataset: A Real-World Multivariate Time Series Dataset for Predictive Maintenance**, versión 3. Tony Lindgren, Olof Steinert, Oskar Andersson Reyna, Zahra Kharazian y Sindri Magnússon; Scania CV AB y Stockholm University.
 
-![Mockup del monitor de flota: indicadores, listado y detalle individual](docs/assets/mockup_dashboard.png)
+- [Dataset oficial](https://researchdata.se/en/catalogue/dataset/2024-34/3) · [DOI del dataset](https://doi.org/10.5878/bnh5-ka77).
+- [Publicación asociada en Scientific Data](https://doi.org/10.1038/s41597-025-04802-6).
+- Licencia de los datos originales: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Consultar [atribución y modificaciones](deploy/DATA_LICENSE.md).
 
-Los identificadores, lecturas, recuentos y puntuaciones del mockup son ficticios. El horizonte de 48 unidades temporales y el umbral aproximado de 0,2696 corresponden al modelo candidato de la Entrega 03. La puntuación no es una probabilidad calibrada de avería. Los estados «Con alerta», «Sin alerta» y «No evaluable» distinguen las alertas del modelo de los problemas de disponibilidad de datos; la ausencia de alerta no garantiza ausencia de riesgo.
+Proyecto académico independiente, no afiliado ni avalado por Scania.
 
-- [Documento de la Entrega 04](docs/entregas/04_diseno_frontal_ux.md)
-- [Mockup en PNG](docs/assets/mockup_dashboard.png)
-- [Diseño HTML estático](docs/assets/mockup_dashboard.html) (descargar y abrir en un navegador; los controles aún no son funcionales).
+## Tecnologías y autor
 
-El MVP final se plantea en Streamlit, con inferencia local a partir del Gold y del pipeline entrenado, lectura del umbral y horizonte desde los metadatos, y tratamiento explícito de errores e incertidumbre. Streamlit es una tecnología prevista, no una dependencia utilizada en las entregas actuales.
+Python · Jupyter · pandas · NumPy · PyArrow · scikit-learn · LightGBM · Matplotlib · Joblib · Streamlit · SQLite · MLflow · Docker Compose · Git/GitHub.
 
-## Datos
-
-**SCANIA Component X Dataset: A Real-World Multivariate Time Series Dataset for Predictive Maintenance**
-
-- [Fuente oficial](https://researchdata.se/en/catalogue/dataset/2024-34/3)
-- [Publicación asociada](https://doi.org/10.1038/s41597-025-04802-6)
-- Licencia del dataset: CC BY 4.0.
-
-El dataset original y los CSV procesados no se incluyen en GitHub debido a su tamaño. Consulta [las instrucciones de datos](data/README.md) para descargar y organizar los archivos y regenerar el Gold.
-
-## Reproducibilidad
-
-La ejecución de referencia utiliza Python 3.12.0, scikit-learn 1.8.0 y semilla 42.
-
-1. Desde la raíz del proyecto, crear y activar un entorno Python 3.12 (si no se dispone ya de uno). Instalar las dependencias:
-
-   ```bash
-   python -m pip install -r requirements.txt
-   ```
-
-2. Descargar y colocar los tres CSV originales siguiendo [data/README.md](data/README.md).
-3. Seleccionar el kernel del entorno y ejecutar de arriba abajo `notebooks/01_preparacion_datos_scania_revisado.ipynb`.
-4. Ejecutar de arriba abajo `notebooks/02_machine_learning_scania_v2.ipynb`.
-5. Consultar las métricas y figuras en `results/machine_learning_v2/`. El modelo se exporta localmente y el notebook verifica su carga.
-
-Los notebooks de referencia admiten ejecución desde la raíz o desde `notebooks/`. No es necesario ejecutar las versiones anteriores. El archivo `experimento.json` registra versiones de librerías, semilla, huella SHA-256 del Gold, variables y umbral del modelo.
-
-## Tecnologías utilizadas
-
-- Python y Jupyter Notebook
-- pandas y NumPy
-- matplotlib
-- scikit-learn
-- joblib
-- Git y GitHub
-
-## Próximos pasos
-
-Con el diseño del frontal definido, la siguiente fase se centrará en ampliar progresivamente la muestra de vehículos, incorporar variables de evolución temporal sin fuga de información, evaluar alternativas como XGBoost y estudiar la calibración y los umbrales. Se reservará una evaluación independiente para las mejoras predictivas. En paralelo, se integrará el monitor de flota funcional con el pipeline seleccionado y se aplicarán las prácticas de MLOps que aporten valor a la reproducibilidad, las pruebas y la operación del MVP.
-
-## Autor
-
-**Álvaro García Linares**  
-Máster en Data Science e Inteligencia Artificial — Evolve Academy
+**Álvaro García Linares** — Máster en Data Science e Inteligencia Artificial, Evolve Academy.

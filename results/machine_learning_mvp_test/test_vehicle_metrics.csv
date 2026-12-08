@@ -1,0 +1,4 @@
+model,policy,vehicles_evaluable,vehicles_with_positive_reading,vehicles_detected_in_horizon,vehicles_alerted,vehicle_detection_recall
+LightGBM_temporal_regularizado,precision_recall40,3533,331,160,691,0.48338368580060426
+Random_Forest_v2,precision_recall40,3533,331,157,938,0.4743202416918429
+Random_Forest_v2,original,3533,331,205,1363,0.6193353474320241

@@ -1,0 +1,22 @@
+{
+  "partition": "validation",
+  "cutoffs": [
+    50.0,
+    100.0,
+    150.0
+  ],
+  "capacities": [
+    5,
+    10,
+    20
+  ],
+  "model": "LightGBM_temporal_regularizado",
+  "artifact_sha256": "d698b89fa53899c800693fe09f1bf987fd4ab9a2e53f5198963c52bf38ef1d25",
+  "partition_sha256": "4d919c5b9cfc01c1450777993daeb82d874221a32dbcb6fa349c91eb18949aba",
+  "threshold": 0.09287107878581426,
+  "horizon": 48,
+  "target_anchor": "cutoff",
+  "selection": "all active alerts; no outcome used for ranking",
+  "status": "exploratory_no_policy_change",
+  "test_used": false
+}
