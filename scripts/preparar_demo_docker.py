@@ -18,6 +18,8 @@ FILES = [
     'src/feature_engineering.py', 'src/inference.py', 'src/inspection_store.py',
     'src/planning.py', 'src/portable_paths.py', 'tests/test_portable_paths.py',
     'tests/test_inspection_store.py', 'tests/test_planning.py',
+    'tests/test_inspection_notes.py',
+    'docs/Manual_de_usuario_ComponentX_v1.0.1.pdf',
     'requirements-runtime.txt', 'requirements-mlflow.txt',
     'deploy/Dockerfile', 'deploy/Dockerfile.mlflow', 'deploy/compose.yaml',
     'deploy/.dockerignore', 'deploy/README_DOCKER.md',
