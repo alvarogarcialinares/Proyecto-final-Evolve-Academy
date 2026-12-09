@@ -6,6 +6,13 @@ Proyecto final del Máster en Data Science e Inteligencia Artificial de Evolve A
 
 El sistema anticipa una **reparación observada del componente X dentro de las próximas 48 unidades temporales del dataset** a partir de las lecturas operativas y especificaciones disponibles. Estas unidades no equivalen a horas, días ni kilómetros. La puntuación del modelo no es una probabilidad calibrada de avería. El técnico conserva la decisión de inspeccionar; la aplicación no diagnostica averías ni ordena intervenciones automáticamente.
 
+## Versiones y documentación
+
+- **v1.0.0 (8 de diciembre de 2026):** primera distribución publicada y probada mediante Docker. [Release de referencia](https://github.com/alvarogarcialinares/Proyecto-final-Evolve-Academy/releases/tag/v1.0.0).
+- **v1.0.1 (revisión del 9 de diciembre de 2026):** candidata con mejoras de usabilidad y registro de inspecciones. No cambia el modelo, su umbral, la flota ni la política de planificación. La publicación y la validación del nuevo ZIP se realizan después de preparar el código y la documentación; consultar las Releases para identificar el paquete efectivamente disponible.
+
+[Memoria técnica](docs/07_memoria_final_componentx.md) · [Manual de usuario v1.0.1 (PDF)](docs/Manual_de_usuario_ComponentX_v1.0.1.pdf)
+
 ## Resultados principales
 
 | Indicador | Resultado |
@@ -47,22 +54,32 @@ El MVP v3 utiliza Streamlit y una flota histórica anonimizada, seleccionada rep
 
 | Área | Funcionalidad |
 |---|---|
-| Operativa | **Monitor de flota:** indicadores, búsqueda, filtros, ordenación y detalle individual. |
-| Operativa | **Centro de alertas:** detección de cruces y persistencia del umbral, creación manual de inspecciones. |
+| Operativa | **Monitor de flota:** indicadores, búsqueda, filtros, ordenación, selección por fila y detalle individual con resultado de inspección. |
+| Operativa | **Centro de alertas:** tipos y recuentos de alertas, selección de vehículo, resultado de inspección y creación manual de órdenes. |
 | Operativa | **Planificación:** propuesta por riesgo descendente, capacidad configurable, confirmación y exportación CSV. |
-| Operativa | **Órdenes de inspección:** estados, resultados, observaciones, prevención de duplicados y persistencia SQLite. |
+| Operativa | **Órdenes de inspección:** selección por fila, estados, resultados, observaciones iniciales y de revisión separadas, prevención de duplicados y persistencia SQLite. |
 | Técnica | **Calidad de datos:** esquema, integridad, valores ausentes, cobertura y antigüedad de las lecturas. |
 | Técnica | **Información del sistema:** identificación del modelo, umbral, métricas y trazabilidad. |
 
 El estado predictivo y el estado de inspección son independientes. Una inspección cerrada no modifica la puntuación; se excluye de nuevas propuestas automáticas sobre la misma lectura. Los resultados de inspección registrados en la aplicación son datos de la demostración, no reparaciones observadas del dataset.
 
+### Revisión de usabilidad v1.0.1
+
+La sesión exploratoria de uso del 9 de diciembre permitió identificar dificultades de interpretación y navegación, sin constituir una validación con profesionales del mantenimiento. Las modificaciones incorporadas son:
+
+- Interfaz compacta, iconos en la navegación lateral y contexto histórico en un desplegable. Las tablas de monitor, alertas y órdenes muestran hasta cinco filas inicialmente sin truncar los datos; `Vista ampliada` y el control de pantalla completa permiten explorar más filas según la resolución.
+- Selección individual sincronizada entre tabla y desplegable, sin selección inicial en una entrada normal; navegación guiada entre las pantallas. Planificación conserva la confirmación de todo el lote.
+- Columna `Alerta del modelo` independiente de `Inspección` y `Resultado de inspección`. Una alerta se atenúa en gris con «ya inspeccionada» únicamente si la orden mostrada está realizada sin anomalías y corresponde a esa misma lectura. Si hay una orden abierta, se muestra esta. No se elimina la alerta ni se altera su puntuación; seguimiento e intervención conservan el color predictivo original.
+- Leyenda de composición con recuentos y porcentajes sobre el total de alertas, categoría `Sin lectura previa` siempre disponible en el Centro de alertas y ayudas emergentes en la ficha del vehículo. La información técnica de una orden se conserva en un desplegable.
+- Observaciones iniciales opcionales (motivo obligatorio si se repite una lectura cerrada) y conclusiones de revisión obligatorias al finalizar. Las conclusiones aparecen en la tabla y en la ficha de la orden realizada. Se mantienen los antecedentes, y la exportación CSV conserva los campos completos. SQLite incorpora `initial_notes` y `review_notes` mediante una migración aditiva; las notas de órdenes antiguas se identifican como anteriores, sin inferir su origen.
+
 ## Arranque rápido con Docker
 
-El artefacto de distribución es `ComponentX_Entrega.zip` (aproximadamente 26 MiB), separado del código fuente. Consultar [Releases del repositorio](https://github.com/alvarogarcialinares/Proyecto-final-Evolve-Academy/releases) para obtener el paquete de la versión de entrega, una vez publicado. El repositorio por sí solo no contiene los modelos ni la flota de demostración.
+El artefacto de distribución es `ComponentX_Entrega.zip` o el ZIP identificado en la Release correspondiente, separado del código fuente. Consultar [Releases del repositorio](https://github.com/alvarogarcialinares/Proyecto-final-Evolve-Academy/releases) para obtener la versión publicada y su información de integridad; el paquete v1.0.0 ocupa aproximadamente 26 MiB. No utilizar los ZIP automáticos de código fuente. El repositorio por sí solo no contiene los modelos ni la flota de demostración.
 
 Requisitos: Docker Desktop o Docker Engine con contenedores Linux, Docker Compose, acceso a Internet durante la primera construcción, espacio libre y puertos 8501 y 5001 disponibles. No se necesita instalar Python en el anfitrión ni descargar el dataset completo para utilizar el ZIP.
 
-1. Extraer el ZIP y abrir una terminal dentro de `ComponentX_Entrega/`, donde se encuentra `compose.yaml`.
+1. Extraer el ZIP y abrir una terminal dentro de la carpeta interior del paquete, donde se encuentra `compose.yaml`.
 2. Construir y arrancar la aplicación:
 
    ```bash
@@ -176,7 +193,7 @@ flowchart LR
     J --> K
 ```
 
-Docker Compose aísla la aplicación de MLflow y mantiene sus datos en volúmenes independientes. Las pruebas unitarias se ejecutan durante la construcción de la imagen de la aplicación. Se han comprobado el arranque Windows/Linux, la equivalencia predictiva, el flujo de inspecciones, la persistencia tras recrear contenedores y la inicialización de MLflow desde una extracción del ZIP con volúmenes nuevos. La prueba integral se realizó en el mismo ordenador y aprovechó caché de Docker; no equivale a una instalación verificada en otro equipo.
+Docker Compose aísla la aplicación de MLflow y mantiene sus datos en volúmenes independientes. Las pruebas unitarias se ejecutan durante la construcción de la imagen de la aplicación. En v1.0.0 se comprobaron el arranque Windows/Linux, la equivalencia predictiva, el flujo de inspecciones, la persistencia tras recrear contenedores y la inicialización de MLflow desde una extracción del ZIP con volúmenes nuevos. La prueba integral se realizó en el mismo ordenador y aprovechó caché de Docker; no equivale a una instalación verificada en otro equipo. Para v1.0.1, la ejecución local de `python -m unittest discover -s tests -v` del 9 de diciembre registró 17 pruebas: 16 superadas, ninguna fallida y una omitida por no poder crear enlaces simbólicos en Windows. Las seis pruebas nuevas de observaciones superaron la ejecución. La nueva distribución Docker debe construirse y comprobarse antes de publicar la Release.
 
 ## Evolución, alcance y limitaciones
 
@@ -186,6 +203,7 @@ Docker Compose aísla la aplicación de MLflow y mantiene sus datos en volúmene
 - [Entrega 04 — Diseño del frontal y UX](docs/entregas/04_diseno_frontal_ux.md). Su mockup original contiene datos ficticios; el MVP final utiliza una muestra real histórica.
 - [Alcance del MVP y decisiones de diseño](docs/05_alcance_mvp_y_decisiones.md).
 - [Comparación de estrategias de planificación](docs/06_comparacion_planificacion.md).
+- [Memoria técnica final](docs/07_memoria_final_componentx.md), incluida la revisión de usabilidad.
 
 El modelo es experimental: precisión y recall todavía modestos, etiquetas parcialmente censuradas, variables anonimizadas y puntuaciones no calibradas. No se ha demostrado utilidad industrial autónoma, causalidad, ahorro económico ni generalización a flotas externas. La antigüedad de las lecturas limita la interpretación de alertas históricas. Las dependencias principales están fijadas, pero las transitivas y la etiqueta base de Python no están completamente bloqueadas. MLflow importa retrospectivamente los resultados y el contenedor inicializador no registra automáticamente el commit Git de origen.
 

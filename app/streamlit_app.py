@@ -80,36 +80,124 @@ def load_fleet(manifest_text, signatures):
     return snapshot, m, quality
 
 
-def table_view(frame):
-    cols = {'vehicle_id':'Vehículo','score':'Puntuación','alert_type':'Estado predictivo','time_step':'Última lectura','age_at_cutoff':'Antigüedad','consecutive_alerts':'Racha de alertas','inspection_status':'Inspección'}
+RESULT_COLORS = {
+    'Sin anomalías detectadas': '#6FCDA3',
+    'Requiere seguimiento': '#F4B65D',
+    'Requiere intervención': '#F49A98',
+    'Resultado no concluyente': '#A6B8CF',
+}
+
+
+def inspection_result(order):
+    """Resultado de la misma orden que se muestra como estado de inspección."""
+    if order is None:
+        return 'Sin inspección'
+    if order['status'] in OPEN:
+        return 'Resultado pendiente'
+    if order['status'] == 'Cancelada':
+        return 'Sin resultado (cancelada)'
+    return order.get('result') or 'Sin resultado registrado'
+
+
+def result_style(value):
+    color = RESULT_COLORS.get(value, '#A6B8CF')
+    return f'color: {color}; font-weight: 600' if value in RESULT_COLORS else f'color: {color}'
+
+
+def result_detail(value):
+    color = RESULT_COLORS.get(value, '#A6B8CF')
+    st.markdown(f'<div style="margin:6px 0 10px"><strong>Resultado de inspección:</strong> '
+                f'<span style="color:{color};font-weight:650">{html.escape(str(value))}</span></div>',
+                unsafe_allow_html=True)
+
+
+ALERT_DISPLAY_COLORS = {'Persistente': '#F49A98', 'Nueva': '#F4B65D',
+                'Sin alerta': '#6FCDA3', 'Sin lectura previa': '#D4C0F2'}
+REVIEWED_SUFFIX = ' · ya inspeccionada'
+ALERT_HELP = ('Alerta histórica del modelo, no diagnóstico ni estado del taller. '
+              'El gris con «ya inspeccionada» indica que la orden mostrada terminó '
+              'sin anomalías en esta misma lectura. La predicción sigue vigente '
+              'para esa lectura; no implica ausencia de riesgo.')
+
+
+def reviewed_without_anomalies(order, reading_time):
+    """Solo atenúa una alerta por una inspección de la misma lectura."""
+    return bool(order is not None and order['status'] == 'Realizada'
+                and order.get('result') == 'Sin anomalías detectadas'
+                and order.get('component') == 'Component X'
+                and float(order['reading_time']) == float(reading_time))
+
+
+def alert_label(kind, reviewed):
+    if reviewed and kind in ('Persistente', 'Nueva', 'Sin lectura previa'):
+        return kind + REVIEWED_SUFFIX
+    return kind
+
+
+def alert_color(label):
+    return '#A6B8CF' if label.endswith(REVIEWED_SUFFIX) else ALERT_DISPLAY_COLORS.get(label, '#EDF3FA')
+
+
+def compact_table_height(row_count, expanded=False):
+    """Cinco filas visibles como máximo; no recorta los datos de la tabla.
+
+    La altura automática permite que el fullscreen nativo use el espacio
+    disponible, a diferencia de una altura fija en píxeles.
+    """
+    return 'auto' if expanded else 38 + 35 * max(1, min(5, row_count))
+
+
+def table_view(frame, show_result=False, table_height=None, **selection_options):
+    cols = {'vehicle_id':'Vehículo','score':'Puntuación','alert_type':'Alerta del modelo','time_step':'Última lectura','age_at_cutoff':'Antigüedad','consecutive_alerts':'Racha de alertas','inspection_status':'Inspección'}
+    if show_result:
+        cols['inspection_result'] = 'Resultado de inspección'
     view = frame[list(cols)].rename(columns=cols)
-    colors={'Persistente':'#F49A98','Nueva':'#F4B65D','Sin alerta':'#6FCDA3','Sin lectura previa':'#D4C0F2'}
-    styled=view.style.map(lambda x: f'color: {colors.get(x, "#EDF3FA")}; font-weight: 600', subset=['Estado predictivo'])
-    st.dataframe(styled, hide_index=True, use_container_width=True, height=min(340, 38 + 35*max(1,len(view))), column_config={
+    if show_result:
+        view['Alerta del modelo'] = [alert_label(kind, reviewed) for kind, reviewed in
+                                    zip(frame['alert_type'], frame['reviewed_without_anomalies'])]
+    styled=view.style.map(lambda x: f'color: {alert_color(x)}; font-weight: 600', subset=['Alerta del modelo'])
+    if show_result:
+        styled = styled.map(result_style, subset=['Resultado de inspección'])
+    return st.dataframe(styled, hide_index=True, use_container_width=True, height=table_height if table_height is not None else min(340, 38 + 35*max(1,len(view))), row_height=35, column_config={
         'Vehículo': st.column_config.NumberColumn(format='%d'),
+        'Alerta del modelo': st.column_config.TextColumn(help=ALERT_HELP),
         'Puntuación': st.column_config.ProgressColumn(min_value=0., max_value=1., format='%.4f', help='Puntuación no calibrada; no es una probabilidad.'),
         'Última lectura': st.column_config.NumberColumn(format='%.2f'),
-        'Antigüedad': st.column_config.NumberColumn(format='%.2f', help='Unidades del dataset respecto al corte histórico.')})
+        'Antigüedad': st.column_config.NumberColumn(format='%.2f', help='Unidades del dataset respecto al corte histórico.'),
+        **({'Resultado de inspección': st.column_config.TextColumn(width='medium', help='Resultado de la orden mostrada: abierta si existe; en otro caso, la última registrada. No cambia la predicción.')} if show_result else {})}, **selection_options)
 
 
 def detail(row):
     st.subheader(f"Vehículo {int(row.vehicle_id)}")
     a,b,c,d=st.columns(4)
-    a.metric('Puntuación', f'{row.score:.4f}', border=True)
-    b.metric('Última lectura', f'{row.time_step:.2f}', border=True)
-    c.metric('Antigüedad', f'{row.age_at_cutoff:.2f}', border=True)
-    d.metric('Racha de alertas', int(row.consecutive_alerts), border=True)
+    a.metric('Puntuación', f'{row.score:.4f}', border=True, help='Puntuación de riesgo del modelo. Un valor mayor indica mayor prioridad predictiva; no es una probabilidad calibrada de avería.')
+    b.metric('Última lectura', f'{row.time_step:.2f}', border=True, help='Instante de la última observación disponible, en unidades temporales del dataset.')
+    c.metric('Antigüedad', f'{row.age_at_cutoff:.2f}', border=True, help='Diferencia entre el corte histórico y la última lectura del vehículo (no son horas ni días).')
+    d.metric('Racha de alertas', int(row.consecutive_alerts), border=True, help='Número de lecturas consecutivas con puntuación igual o superior al umbral, no una duración física.')
     prev = 'No disponible' if pd.isna(row.previous_score) else f'{row.previous_score:.4f}'
-    st.write(f'**Estado predictivo:** {row.alert_type} · **Inspección:** {row.inspection_status} · **Puntuación anterior:** {prev}')
-    st.caption('Instantes y antigüedad en unidades del dataset. Una alerta no confirma una avería.')
+    label = alert_label(row.alert_type, row.reviewed_without_anomalies)
+    st.markdown(f'<div><strong>Alerta del modelo:</strong> '
+                f'<span style="color:{alert_color(label)};font-weight:650">{html.escape(label)}</span>'
+                f' · <strong>Inspección:</strong> {html.escape(str(row.inspection_status))}'
+                f' · <strong>Puntuación anterior:</strong> {html.escape(prev)}</div>', unsafe_allow_html=True)
+    result_detail(row.inspection_result)
+    st.caption('Instantes y antigüedad en unidades del dataset. Una alerta no confirma una avería. El resultado de la inspección no modifica la predicción.')
 
 # Estilo local: no requiere recursos web ni fuentes externas.
 st.markdown("""<style>
-.block-container {padding-top:4.7rem; padding-bottom:2.5rem;}
-.cx-brandline {color:#b6c7d9;font-size:12px;letter-spacing:.08em;font-weight:650;margin-bottom:8px;}
+.block-container {padding-top:3.9rem; padding-bottom:1.5rem;}
 .cx-kpi-help {min-height:15px;}
 [data-testid="stCaptionContainer"] {color:#b6c7d9;}
 [data-testid="stSidebar"] button[kind="primary"] {color:#111d2c;font-weight:650;}
+[data-testid="stSidebar"] [data-testid="stButton"] button {justify-content:flex-start;text-align:left;}
+[data-testid="stSidebar"] [data-testid="stButton"] button p {text-align:left;}
+.cx-notes {background:#292e34;border:1px solid #62523b;border-left:4px solid #f4b65d;border-radius:8px;padding:12px 16px;margin:6px 0 16px;}
+.cx-notes-title {color:#f4b65d;font-size:14px;font-weight:650;margin-bottom:6px;}
+.cx-notes-body {color:#edf3fa;white-space:pre-wrap;overflow-wrap:anywhere;}
+.cx-next {color:#83b5e8;font-size:14px;font-weight:600;margin:6px 0 4px;line-height:1.45;}
+.cx-alert-legend {display:flex;flex-wrap:wrap;gap:6px 20px;margin:7px 0 3px;color:#d9e5f2;font-size:13px;}
+.cx-alert-legend-item {display:inline-flex;align-items:center;gap:7px;}
+.cx-alert-dot {display:inline-block;width:10px;height:10px;border-radius:3px;flex-shrink:0;}
 [data-testid="stMain"] button[kind="primary"] {color:#111d2c;font-weight:650;}
 .cx-chart {background:#1c2c40;border:1px solid #33475e;padding:16px;border-radius:10px;margin-bottom:8px;}
 .cx-chart-title {font-weight:650;color:#edf3fa;margin-bottom:10px;}
@@ -120,9 +208,9 @@ st.markdown("""<style>
 .cx-mark {display:grid;place-items:center;width:42px;height:42px;border-radius:10px;background:#83b5e8;color:#111d2c;font-weight:900;font-size:30px;}
 .cx-word {font-weight:750;letter-spacing:.07em;color:#edf3fa;font-size:17px;}
 .cx-sub {color:#a6b8cf;font-size:10px;letter-spacing:.04em;}
-.cx-kpi {background:#1c2c40;border:1px solid #33475e;border-radius:10px;padding:15px 17px;min-height:122px;box-sizing:border-box;}
+.cx-kpi {background:#1c2c40;border:1px solid #33475e;border-radius:10px;padding:11px 15px;min-height:100px;box-sizing:border-box;}
 .cx-kpi-label {color:#b6c7d9;font-size:13px;font-weight:600;}
-.cx-kpi-value {font-size:30px;font-weight:700;line-height:1.55;}
+.cx-kpi-value {font-size:28px;font-weight:700;line-height:1.4;}
 .cx-kpi-help {color:#a6b8cf;font-size:11px;}
 </style>""",unsafe_allow_html=True)
 
@@ -137,22 +225,144 @@ def compare_bars(container, title, values, maximum, fmt):
     container.markdown('<div class="cx-chart"><div class="cx-chart-title">'+html.escape(title)+'</div>'+''.join(rows)+'</div>',unsafe_allow_html=True)
 
 
-def navigate(name, vehicle=None):
+def notes_preview(value, limit=65):
+    """Resumen de visualización; no modifica el texto almacenado ni exportado."""
+    compact = ' '.join(str(value or '').split())
+    if not compact:
+        return '—'
+    return compact if len(compact) <= limit else compact[:limit-1].rstrip() + '…'
+
+
+def notes_detail(value, title):
+    """HTML escapado: las notas del usuario se muestran como texto literal."""
+    note = str(value or '')
+    if not note.strip():
+        st.caption(f'{title}: Sin observaciones')
+        return
+    st.markdown('<div class="cx-notes"><div class="cx-notes-title">'+html.escape(title)+'</div>'
+                '<div class="cx-notes-body">'+html.escape(note)+'</div></div>', unsafe_allow_html=True)
+
+
+def order_notes_summary(order):
+    if order['status'] == 'Realizada' and order.get('review_notes') is not None:
+        return order['review_notes']
+    if order.get('initial_notes') is not None:
+        return order['initial_notes']
+    old = order.get('notes') or ''
+    return 'Anterior: ' + old if old.strip() else ''
+
+
+def initial_notes_detail(order):
+    if order.get('initial_notes') is None:
+        notes_detail(order.get('notes'), 'Observaciones anteriores (sin separar)')
+    else:
+        notes_detail(order['initial_notes'], 'Observaciones iniciales')
+
+
+# Categorías estables, incluso cuando una de ellas no tiene casos en la demo.
+ALERT_TYPES = ('Nueva', 'Persistente', 'Sin lectura previa')
+ALERT_COLORS = ('#F4B65D', '#F49A98', '#D4C0F2')
+
+
+def alert_counts(alerts):
+    return {kind: int(alerts['alert_type'].eq(kind).sum()) for kind in ALERT_TYPES}
+
+
+def alert_composition(alerts):
+    counts = alert_counts(alerts)
+    total = len(alerts)
+    st.markdown(f'**Composición de las alertas:** {total} vehículos con alerta')
+    if not total:
+        st.caption('No hay vehículos con alerta en el corte histórico.')
+    parts = [(kind, counts[kind], color, 100*counts[kind]/total if total else 0.0)
+             for kind, color in zip(ALERT_TYPES, ALERT_COLORS)]
+    if total:
+        bar = ''.join(f'<div style="width:{pct:.8f}%;background:{color}"></div>'
+                      for _, _, color, pct in parts)
+        st.markdown('<div style="display:flex;height:8px;border-radius:4px;overflow:hidden;background:#33475e">'+bar+'</div>',unsafe_allow_html=True)
+    legend = ''.join(f'<span class="cx-alert-legend-item"><span class="cx-alert-dot" style="background:{color}"></span>'
+                     f'{html.escape(kind)}: {n} · '+f'{pct:.2f}'.replace('.', ',')+'%</span>'
+                     for kind, n, color, pct in parts)
+    st.markdown('<div class="cx-alert-legend">'+legend+'</div>',unsafe_allow_html=True)
+    st.caption('Reparto de las alertas predictivas, no de las órdenes de inspección.')
+
+
+def next_hint(message):
+    st.markdown('<div class="cx-next">Siguiente paso: '+html.escape(message)+'</div>', unsafe_allow_html=True)
+
+
+NAV_ICONS = {
+    'Monitor de flota': ':material/dashboard:',
+    'Centro de alertas': ':material/notifications:',
+    'Planificación': ':material/calendar_month:',
+    'Órdenes de inspección': ':material/assignment:',
+    'Calidad de datos': ':material/fact_check:',
+    'Información del sistema': ':material/info:',
+}
+
+
+FLEET_TABLE_KEY = 'cx_fleet_table'
+FLEET_VEHICLE_KEY = 'cx_fleet_vehicle'
+ALERT_TABLE_KEY = 'cx_alert_table'
+ALERT_VEHICLE_KEY = 'alert_vehicle'
+ORDER_TABLE_KEY = 'cx_order_table'
+ORDER_ID_KEY = 'cx_order_id'
+
+
+def select_row(ids, table_key, selector_key):
+    """Callback: las posiciones pertenecen a la vista anterior al rerun."""
+    rows = st.session_state.get(table_key, {}).get('selection', {}).get('rows', [])
+    selected = rows[0] if rows else None
+    st.session_state[selector_key] = (
+        int(ids[selected]) if selected is not None and 0 <= selected < len(ids) else None
+    )
+
+
+def sync_selection(ids, table_key, selector_key, requested=None):
+    """Sincroniza ficha y tabla antes de crear los widgets; no elige por defecto."""
+    selected = requested if requested is not None else st.session_state.get(selector_key)
+    if selected not in ids:
+        selected = None
+    st.session_state[selector_key] = selected
+    rows = [] if selected is None else [ids.index(selected)]
+    current = st.session_state.get(table_key, {}).get('selection', {}).get('rows', [])
+    if list(current) != rows:
+        # Mismo mecanismo de selección ya probado en el monitor (Streamlit >= 1.56).
+        st.session_state[table_key] = {'selection': {'rows': rows}}
+    return selected
+
+
+def navigate(name, vehicle=None, order_id=None):
     st.session_state.cx_page=name
-    if vehicle is not None:
-        st.session_state['alert_vehicle']=int(vehicle)
-        st.session_state['alert_types']=[]
+    if name == 'Centro de alertas':
+        st.session_state[ALERT_VEHICLE_KEY] = None
+        if vehicle is not None:
+            st.session_state['cx_requested_alert']=int(vehicle)
+            st.session_state['alert_types']=[]
+        else:
+            st.session_state.pop('cx_requested_alert',None)
+    elif name == 'Monitor de flota':
+        st.session_state[FLEET_VEHICLE_KEY] = None
+        if vehicle is not None:
+            st.session_state['cx_requested_vehicle']=int(vehicle)
+        else:
+            st.session_state.pop('cx_requested_vehicle', None)
+    elif name == 'Órdenes de inspección':
+        st.session_state[ORDER_ID_KEY] = None
+        if order_id is not None:
+            st.session_state['cx_requested_order']=int(order_id)
+        else:
+            st.session_state.pop('cx_requested_order',None)
 
 st.session_state.setdefault('cx_page','Monitor de flota')
 st.sidebar.markdown('<div class="cx-brand"><span class="cx-mark">X</span><div><div class="cx-word">COMPONENT X</div><div class="cx-sub">FLEET MAINTENANCE INTELLIGENCE</div></div></div>',unsafe_allow_html=True)
 for section, pages in [('ÁREA OPERATIVA',['Monitor de flota','Centro de alertas','Planificación','Órdenes de inspección']),('ÁREA TÉCNICA',['Calidad de datos','Información del sistema'])]:
     st.sidebar.caption(section)
     for name in pages:
-        st.sidebar.button(name,key='nav_'+name,type='primary' if st.session_state.cx_page==name else 'secondary',use_container_width=True,on_click=navigate,args=(name,))
+        st.sidebar.button(name,key='nav_'+name,type='primary' if st.session_state.cx_page==name else 'secondary',icon=NAV_ICONS[name],use_container_width=True,on_click=navigate,args=(name,))
     st.sidebar.divider()
 page=st.session_state.cx_page
-st.sidebar.caption('MVP v3 · DEMO HISTÓRICA · NO CONECTADA')
-st.markdown('<div class="cx-brandline">COMPONENT X / FLEET MAINTENANCE INTELLIGENCE</div>',unsafe_allow_html=True)
+st.sidebar.caption('MVP v3 · Revisión UX · DEMO HISTÓRICA · NO CONECTADA')
 if msg:=st.session_state.pop('notice',None): st.success(msg)
 try:
     text=(DEMO/'manifest.json').read_text(encoding='utf-8')
@@ -168,11 +378,18 @@ except Exception as exc:
 open_orders={r['vehicle_id']:r for r in orders if r['status'] in OPEN}
 latest={}
 for order in orders: latest.setdefault(order['vehicle_id'],order)
-fleet['inspection_status']=[(open_orders.get(int(v)) or latest.get(int(v)) or {'status':'Sin orden'})['status'] for v in fleet.vehicle_id]
+displayed_orders=[open_orders.get(int(v)) or latest.get(int(v)) for v in fleet.vehicle_id]
+fleet['inspection_status']=[o['status'] if o else 'Sin orden' for o in displayed_orders]
+fleet['inspection_result']=[inspection_result(o) for o in displayed_orders]
+fleet['reviewed_without_anomalies']=[reviewed_without_anomalies(o,t) for o,t in zip(displayed_orders,fleet.time_step)]
 closed_keys={(int(o['vehicle_id']),float(o['reading_time'])) for o in orders if o['status'] in ('Realizada','Cancelada') and o['component']=='Component X'}
 fleet['closed_same_reading']=[(int(v),float(t)) in closed_keys for v,t in zip(fleet.vehicle_id,fleet.time_step)]
 alerts=fleet.loc[fleet.alert].copy()
-st.caption(f"DEMO HISTÓRICA · Corte {m['cutoff']:g} · Horizonte {m['prediction_horizon']} unidades del dataset · Umbral {m['threshold']:.6f}")
+with st.sidebar.expander('Contexto de la demostración'):
+    st.caption(f"Corte histórico: {m['cutoff']:g}")
+    st.caption(f"Horizonte: {m['prediction_horizon']} unidades del dataset")
+    st.caption(f"Umbral: {m['threshold']:.6f}")
+    st.caption('No conectado a una flota real. Las unidades no son horas ni días.')
 
 if page=='Monitor de flota':
     st.title('Monitor de flota')
@@ -181,30 +398,45 @@ if page=='Monitor de flota':
     kpi(b,'Vehículos con alerta',len(alerts),'#F4B65D',f'{len(alerts)/len(fleet):.1%} de la flota')
     kpi(c,'Alertas persistentes',int(fleet.alert_type.eq('Persistente').sum()),'#F49A98','Lecturas consecutivas sobre umbral')
     kpi(d,'Órdenes abiertas',len(open_orders),help_text='Seguimiento del taller')
-    st.caption('Estado calculado sobre la última lectura disponible de cada vehículo; no indica actividad en tiempo real.')
-    n_new=int(alerts.alert_type.eq('Nueva').sum())
-    n_persistent=int(alerts.alert_type.eq('Persistente').sum())
-    n_unknown=int(alerts.alert_type.eq('Sin lectura previa').sum())
-    st.markdown(f'**Composición de las alertas:** {n_new} nuevas · {n_persistent} persistentes · {n_unknown} sin lectura previa')
-    if len(alerts):
-        st.markdown('<div style="display:flex;height:8px;border-radius:4px;overflow:hidden;background:#33475e">'+''.join(f'<div style="width:{n/len(alerts)*100:.6f}%;background:{color}"></div>' for n,color in [(n_new,'#F4B65D'),(n_persistent,'#F49A98'),(n_unknown,'#D4C0F2')])+'</div>',unsafe_allow_html=True)
+    st.caption('Alertas históricas sobre la última lectura disponible. En gris: ya inspeccionada sin anomalías en esa lectura; la predicción no cambia.')
+    alert_composition(alerts)
     st.subheader('Estado de los vehículos')
     a,b,c=st.columns([1,2,2])
-    query=a.text_input('Buscar vehículo',placeholder='Ej. 24247')
-    states=b.multiselect('Estado predictivo',sorted(fleet.alert_type.unique()),placeholder='Todos los estados')
-    sorting=c.selectbox('Ordenar por',['Mayor puntuación','Menor puntuación','Mayor antigüedad','Vehículo'])
+    requested_vehicle=st.session_state.pop('cx_requested_vehicle',None)
+    if requested_vehicle is not None and fleet.vehicle_id.eq(requested_vehicle).any():
+        st.session_state['cx_fleet_query']=str(requested_vehicle)
+        st.session_state['cx_fleet_states']=[]
+    query=a.text_input('Buscar vehículo',placeholder='Ej. 24247',key='cx_fleet_query')
+    states=b.multiselect('Alerta del modelo',sorted(fleet.alert_type.unique()),placeholder='Todos los estados',key='cx_fleet_states',help=ALERT_HELP)
+    sorting=c.selectbox('Ordenar por',['Mayor puntuación','Menor puntuación','Mayor antigüedad','Menor antigüedad','Identificador del vehículo'])
     view=fleet.copy()
     if query.strip(): view=view[view.vehicle_id.astype(str).str.contains(query.strip(),regex=False)]
     if states: view=view[view.alert_type.isin(states)]
-    key,asc={'Mayor puntuación':('score',False),'Menor puntuación':('score',True),'Mayor antigüedad':('age_at_cutoff',False),'Vehículo':('vehicle_id',True)}[sorting]
+    key,asc={'Mayor puntuación':('score',False),'Menor puntuación':('score',True),'Mayor antigüedad':('age_at_cutoff',False),'Menor antigüedad':('age_at_cutoff',True),'Identificador del vehículo':('vehicle_id',True)}[sorting]
     view=view.sort_values([key,'vehicle_id'] if key!='vehicle_id' else [key],ascending=[asc,True] if key!='vehicle_id' else asc)
-    st.caption(f'{len(view)} de {len(fleet)} vehículos')
-    table_view(view)
-    if not view.empty:
-        v=st.selectbox('Consultar ficha del vehículo',view.vehicle_id.tolist())
-        detail(view.loc[view.vehicle_id.eq(v)].iloc[0])
-        if bool(view.loc[view.vehicle_id.eq(v)].iloc[0].alert):
-            st.button('Gestionar alertas',on_click=navigate,args=('Centro de alertas',int(v)))
+    vehicle_ids = tuple(int(vid) for vid in view.vehicle_id)
+    sync_selection(vehicle_ids, FLEET_TABLE_KEY, FLEET_VEHICLE_KEY, requested_vehicle)
+    a,b=st.columns([3,1])
+    a.caption(f'{len(view)} de {len(fleet)} vehículos · Selecciona una fila o utiliza el selector inferior.')
+    expanded=b.toggle('Vista ampliada', key='cx_fleet_expanded', help='Activa esta vista y pulsa el icono de pantalla completa de la tabla para aprovechar la altura de la pantalla.')
+    table_view(view, show_result=True, table_height=compact_table_height(len(view), expanded), key=FLEET_TABLE_KEY, selection_mode='single-row',
+               on_select=lambda ids=vehicle_ids: select_row(ids, FLEET_TABLE_KEY, FLEET_VEHICLE_KEY))
+    v = st.selectbox('Consultar ficha del vehículo', vehicle_ids, index=None,
+                     key=FLEET_VEHICLE_KEY, placeholder='Selecciona o escribe el identificador de un vehículo',
+                     disabled=not vehicle_ids)
+    if not vehicle_ids:
+        st.info('No hay vehículos que coincidan con los filtros.')
+    elif v is None:
+        st.caption('Selecciona un vehículo para consultar su ficha.')
+    else:
+        row = view.loc[view.vehicle_id.eq(v)].iloc[0]
+        detail(row)
+        if bool(row.alert):
+            if row.reviewed_without_anomalies:
+                next_hint('consulta la alerta histórica y el resultado registrado; una nueva inspección requiere justificación.')
+            else:
+                next_hint('consulta la alerta del vehículo y valora la necesidad de una inspección.')
+            st.button('Gestionar alertas',type='primary',icon=NAV_ICONS['Centro de alertas'],on_click=navigate,args=('Centro de alertas',int(v)))
 
 elif page=='Centro de alertas':
     st.title('Centro de alertas')
@@ -212,24 +444,41 @@ elif page=='Centro de alertas':
     kpi(a,'Alertas nuevas',int(alerts.alert_type.eq('Nueva').sum()),'#F4B65D','Cruce del umbral')
     kpi(b,'Alertas persistentes',int(alerts.alert_type.eq('Persistente').sum()),'#F49A98','Continúan sobre umbral')
     kpi(c,'Sin lectura previa',int(alerts.alert_type.eq('Sin lectura previa').sum()),help_text='Evolución no determinable')
-    st.caption('Las alertas no generan órdenes automáticamente. El técnico conserva la decisión.')
-    types=st.multiselect('Tipo de alerta',sorted(alerts.alert_type.unique()),placeholder='Todos los tipos',key='alert_types')
+    st.caption('Las alertas no generan órdenes automáticamente. En gris: ya inspeccionada sin anomalías en esa lectura; la predicción no cambia.')
+    counts=alert_counts(alerts)
+    types=st.multiselect('Tipo de alerta',list(ALERT_TYPES),format_func=lambda kind: f'{kind} ({counts[kind]})',placeholder='Todos los tipos',key='alert_types')
     view=alerts[alerts.alert_type.isin(types)] if types else alerts
-    table_view(view)
-    if view.empty: st.info('No hay alertas con estos filtros.')
+    choices=tuple(int(vid) for vid in view.vehicle_id)
+    requested_alert=st.session_state.pop('cx_requested_alert',None)
+    sync_selection(choices, ALERT_TABLE_KEY, ALERT_VEHICLE_KEY, requested_alert)
+    a,b=st.columns([3,1])
+    a.caption(f'{len(view)} de {len(alerts)} alertas · Selecciona una fila o utiliza el selector inferior.')
+    expanded=b.toggle('Vista ampliada', key='cx_alert_expanded', help='Activa esta vista y pulsa el icono de pantalla completa de la tabla para aprovechar la altura de la pantalla.')
+    table_view(view, show_result=True, table_height=compact_table_height(len(view), expanded), key=ALERT_TABLE_KEY, selection_mode='single-row',
+               on_select=lambda ids=choices: select_row(ids, ALERT_TABLE_KEY, ALERT_VEHICLE_KEY))
+    v=st.selectbox('Seleccionar vehículo',choices,index=None,key=ALERT_VEHICLE_KEY,
+                   placeholder='Selecciona o escribe el identificador de un vehículo',disabled=not choices)
+    if view.empty:
+        st.info('No hay alertas con estos filtros.')
+    elif v is None:
+        st.caption('Selecciona un vehículo para gestionar su alerta.')
     else:
-        choices=view.vehicle_id.tolist()
-        if st.session_state.get('alert_vehicle') not in choices:
-            st.session_state['alert_vehicle']=choices[0]
-        v=st.selectbox('Seleccionar vehículo',choices,key='alert_vehicle')
         row=view.loc[view.vehicle_id.eq(v)].iloc[0]
         detail(row)
         if int(v) in open_orders:
-            st.info(f"Ya existe la orden abierta #{open_orders[int(v)]['id']}.")
+            existing=open_orders[int(v)]
+            st.info(f"Ya existe la orden abierta #{existing['id']} · {existing['status']}.")
+            if existing['status']=='Pendiente':
+                next_hint('la orden está pendiente. Organiza el trabajo según la capacidad del taller.')
+                st.button('Ir a planificación',type='primary',icon=NAV_ICONS['Planificación'],on_click=navigate,args=('Planificación',))
+            else:
+                next_hint('consulta la orden existente y continúa su seguimiento.')
+                st.button('Consultar orden de inspección',type='primary',icon=NAV_ICONS['Órdenes de inspección'],on_click=navigate,args=('Órdenes de inspección',None,existing['id']))
         else:
             repeat=bool(row.closed_same_reading)
             if repeat:
                 st.warning('Ya existe una orden cerrada para esta lectura. El riesgo permanece; una nueva inspección requiere justificación.')
+            next_hint('si procede una inspección, confirma y crea una orden pendiente.')
             with st.form(f'create_{v}'):
                 notes=st.text_area('Motivo de la nueva inspección (obligatorio)' if repeat else 'Observaciones iniciales (opcional)')
                 confirm=st.checkbox('Confirmo la creación manual de la orden de inspección.')
@@ -251,6 +500,11 @@ elif page=='Planificación':
     kpi(b,'Órdenes pendientes',sum(r['status']=='Pendiente' for r in orders))
     kpi(c,'Programadas o en curso',sum(r['status'] in ('Programada','En curso') for r in orders))
     st.caption(f'{int((fleet.alert & fleet.closed_same_reading & ~fleet.inspection_status.isin(OPEN)).sum())} alertas con orden cerrada sobre la misma lectura excluidas de la propuesta automática.')
+    last_batch=st.session_state.get('cx_last_batch',[])
+    active_batch=[oid for oid in last_batch if any(o['id']==oid and o['status'] in OPEN for o in orders)]
+    if active_batch:
+        next_hint('consulta las órdenes del último lote programado. Puedes iniciar una inspección desde su ficha.')
+        st.button('Consultar órdenes de inspección',type='primary',icon=NAV_ICONS['Órdenes de inspección'],on_click=navigate,args=('Órdenes de inspección',None,active_batch[0]))
     capacity=st.number_input('Capacidad de inspección del lote',min_value=1,max_value=max(1,len(fleet)),value=min(5,max(1,len(fleet))),step=1,help='Número máximo de vehículos que puede inspeccionar el taller en este lote.')
     plan=propose_plan(fleet,int(capacity))
     if plan.empty:
@@ -260,6 +514,7 @@ elif page=='Planificación':
         st.caption('Incluye alertas sin orden abierta ni orden cerrada sobre la misma lectura, y órdenes pendientes. La confirmación reutiliza las pendientes o crea nuevas programadas.')
         table_view(plan)
         st.download_button('Exportar propuesta CSV',plan[['vehicle_id','score','alert_type','time_step','age_at_cutoff','consecutive_alerts','inspection_status']].to_csv(index=False).encode('utf-8-sig'),'plan_propuesto.csv','text/csv')
+        next_hint('revisa la propuesta y confirma el lote si se ajusta a los recursos disponibles.')
         with st.form('confirm_plan'):
             confirm=st.checkbox('Confirmo la programación de todos los vehículos de esta propuesta.')
             if st.form_submit_button('Programar lote',type='primary'):
@@ -267,6 +522,7 @@ elif page=='Planificación':
                 else:
                     try:
                         ids=schedule_batch(DB,plan.to_dict('records'),m['model']+' · '+m['artifact_sha256'][:12])
+                        st.session_state['cx_last_batch']=list(ids)
                         st.session_state.notice=f'{len(ids)} órdenes programadas correctamente.'
                         st.rerun()
                     except ValueError as exc: st.error(str(exc))
@@ -283,33 +539,78 @@ elif page=='Órdenes de inspección':
     else:
         frame=pd.DataFrame(orders)
         display_frame=frame.copy()
-        display_frame['result']=display_frame['result'].fillna('Sin registrar')
+        display_frame['result']=[inspection_result(o) for o in orders]
         for col in ['created_at','updated_at']:
             display_frame[col]=pd.to_datetime(display_frame[col],utc=True).dt.strftime('%d/%m/%Y %H:%M:%S')
-        st.dataframe(display_frame[['id','vehicle_id','status','result','score','created_at','updated_at']].rename(columns={'id':'Orden','vehicle_id':'Vehículo','status':'Estado','result':'Resultado','score':'Puntuación inicial','created_at':'Creación UTC','updated_at':'Actualización UTC'}),hide_index=True,use_container_width=True)
+        display_frame['notes_preview']=[notes_preview(order_notes_summary(o)) for o in orders]
+        order_table=display_frame[['id','vehicle_id','status','result','score','created_at','updated_at','notes_preview']].rename(columns={'id':'Orden','vehicle_id':'Vehículo','status':'Estado','result':'Resultado','score':'Puntuación inicial','created_at':'Creación UTC','updated_at':'Actualización UTC','notes_preview':'Observaciones'})
+        order_style=order_table.style.map(lambda x: 'color: #A6B8CF' if x=='—' else 'color: #F4B65D; font-weight: 600', subset=['Observaciones'])
+        order_style=order_style.map(result_style,subset=['Resultado'])
+        order_ids=tuple(int(oid) for oid in frame.id)
+        requested_order=st.session_state.pop('cx_requested_order',None)
+        sync_selection(order_ids, ORDER_TABLE_KEY, ORDER_ID_KEY, requested_order)
+        a,b=st.columns([3,1])
+        a.caption(f'{len(order_ids)} órdenes · Selecciona una fila o utiliza el selector inferior.')
+        expanded=b.toggle('Vista ampliada', key='cx_order_expanded', help='Activa esta vista y pulsa el icono de pantalla completa de la tabla para aprovechar la altura de la pantalla.')
+        st.dataframe(order_style,hide_index=True,use_container_width=True,height=compact_table_height(len(order_ids),expanded),row_height=35,column_config={
+            'Observaciones':st.column_config.TextColumn(width='medium',help='Conclusiones de la revisión si está realizada; observaciones iniciales si está abierta. Las notas antiguas se identifican como anteriores.'),
+            'Resultado':st.column_config.TextColumn(width='medium')},
+            key=ORDER_TABLE_KEY,selection_mode='single-row',
+            on_select=lambda ids=order_ids: select_row(ids, ORDER_TABLE_KEY, ORDER_ID_KEY))
         st.download_button('Exportar órdenes CSV',frame.to_csv(index=False).encode('utf-8-sig'),'inspecciones.csv','text/csv')
-        oid=st.selectbox('Consultar orden',frame.id.tolist())
-        order=next(r for r in orders if r['id']==oid)
-        st.write(f"**Orden #{oid} · Vehículo {order['vehicle_id']} · {order['status']}**")
-        st.write(f"Lectura: {order['reading_time']} · Puntuación inicial: {order['score']:.4f} · Modelo: {order['model_version']}")
-        st.write('Resultado:',order['result'] or 'Sin registrar')
-        st.write('Observaciones:',order['notes'] or 'Sin observaciones')
-        options=TRANSITIONS[order['status']]
-        if options:
-            target=st.selectbox('Nuevo estado',options,key=f'status_{oid}_{order["status"]}')
-            with st.form(f'update_{oid}_{target}'):
-                result=st.selectbox('Resultado de inspección',['Seleccionar resultado']+list(RESULTS)) if target=='Realizada' else None
-                notes=st.text_area('Observaciones',value=order['notes'])
-                confirm=st.checkbox('Confirmo la modificación de esta orden.')
-                if st.form_submit_button('Guardar modificación',type='primary'):
-                    if not confirm: st.warning('Confirma la modificación.')
-                    else:
-                        try:
-                            update_order(DB,oid,order['status'],target,result,notes)
-                            st.session_state.notice=f'Orden #{oid} actualizada.'
-                            st.rerun()
-                        except ValueError as exc: st.error(str(exc))
-
+        labels={int(o['id']):f"Orden #{o['id']} · Vehículo {o['vehicle_id']}" for o in orders}
+        oid=st.selectbox('Consultar orden',order_ids,index=None,key=ORDER_ID_KEY,
+                         format_func=lambda value: labels[value],placeholder='Selecciona o busca una orden o vehículo')
+        if oid is None:
+            st.caption('Selecciona una orden para consultar sus detalles.')
+        else:
+            order=next(r for r in orders if r['id']==oid)
+            st.subheader(f"Orden #{oid} · Vehículo {order['vehicle_id']}")
+            st.write('**Estado de inspección:**',order['status'])
+            result_detail(inspection_result(order))
+            if order['status']=='Realizada' and order.get('review_notes') is not None:
+                notes_detail(order['review_notes'], 'Observaciones de la revisión')
+                with st.expander('Observaciones iniciales y antecedentes'):
+                    initial_notes_detail(order)
+            else:
+                initial_notes_detail(order)
+                if order['status']=='Realizada':
+                    st.caption('Orden anterior a la actualización: no se dispone de conclusiones separadas.')
+            with st.expander('Información técnica de la orden'):
+                st.write('Lectura de referencia:',order['reading_time'])
+                st.write('Puntuación inicial:',f"{order['score']:.4f}")
+                model, sep, digest = order['model_version'].partition(' · ')
+                st.write('Modelo predictivo:',model)
+                if sep:
+                    st.write('Huella SHA-256 abreviada:',digest)
+            options=TRANSITIONS[order['status']]
+            if options:
+                hints={
+                    'Pendiente':'programa la orden o iníciala si el técnico ya está disponible.',
+                    'Programada':'cuando comience el trabajo, selecciona En curso y guarda la modificación.',
+                    'En curso':'cuando termine la inspección, selecciona Realizada, registra un resultado y guarda.'}
+                next_hint(hints[order['status']])
+                target=st.selectbox('Nuevo estado',options,key=f'status_{oid}_{order["status"]}')
+                with st.form(f'update_{oid}_{target}'):
+                    result=st.selectbox('Resultado de inspección',['Seleccionar resultado']+list(RESULTS)) if target=='Realizada' else None
+                    notes=''
+                    if target=='Realizada':
+                        notes=st.text_area('Observaciones de la revisión (obligatorias)', value='',
+                            placeholder='Describe qué has revisado, qué has encontrado y las actuaciones realizadas…',
+                            key=f'review_notes_{oid}')
+                        st.caption('Introduce las conclusiones de tu revisión. No se copian las observaciones iniciales.')
+                    confirm=st.checkbox('Confirmo la modificación de esta orden.')
+                    if st.form_submit_button('Finalizar inspección' if target=='Realizada' else 'Guardar modificación',type='primary'):
+                        if not confirm: st.warning('Confirma la modificación.')
+                        else:
+                            try:
+                                update_order(DB,oid,order['status'],target,result,notes)
+                                st.session_state.notice=f'Orden #{oid} actualizada.'
+                                st.rerun()
+                            except ValueError as exc: st.error(str(exc))
+            else:
+                next_hint('la orden está cerrada. Vuelve al monitor para comprobar el estado de inspección del vehículo.')
+                st.button('Volver al monitor de flota',type='primary',icon=NAV_ICONS['Monitor de flota'],on_click=navigate,args=('Monitor de flota',order['vehicle_id']))
 
 elif page=='Calidad de datos':
     st.title('Calidad de datos')
@@ -341,6 +642,7 @@ elif page=='Información del sistema':
     kpi(a,'Horizonte',m['prediction_horizon'],help_text='Unidades del dataset')
     kpi(b,'Umbral',f"{m['threshold']:.6f}")
     kpi(c,'Variables predictoras',quality['feature_count'])
+    st.write('**Corte histórico:**',f"{m['cutoff']:g} unidades del dataset")
     st.write('**Modelo:**',m['model'])
     st.write('**Versión de variables:**',m['feature_version'])
     st.write('**Vehículos reservados para test:**',report['test_vehicles_reserved'])

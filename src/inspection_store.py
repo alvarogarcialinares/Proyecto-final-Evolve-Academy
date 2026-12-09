@@ -24,6 +24,13 @@ def connect(path):
             )''')
             conn.execute("""CREATE UNIQUE INDEX IF NOT EXISTS one_open_per_component
                 ON inspections(vehicle_id,component) WHERE status IN ('Pendiente','Programada','En curso')""")
+            # Migración aditiva: conserva las notas anteriores sin atribuirles un origen desconocido.
+            conn.execute('BEGIN IMMEDIATE')
+            columns = {r['name'] for r in conn.execute('PRAGMA table_info(inspections)')}
+            for name in ('initial_notes', 'review_notes'):
+                if name not in columns:
+                    conn.execute(f'ALTER TABLE inspections ADD COLUMN {name} TEXT')
+            conn.commit()
             yield conn
     finally:
         conn.close()
@@ -52,10 +59,10 @@ def create_order(path, row, model_version, notes=''):
             if closed_for_reading(conn, row) and not str(notes or '').strip():
                 raise ValueError('Justifica la nueva inspección sobre una lectura ya revisada o cancelada.')
             cur = conn.execute('''INSERT INTO inspections
-                (vehicle_id,component,reading_time,score,alert_type,model_version,created_at,updated_at,status,notes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                (vehicle_id,component,reading_time,score,alert_type,model_version,created_at,updated_at,status,notes,initial_notes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
                 (int(row['vehicle_id']), 'Component X', float(row['time_step']), float(row['score']),
-                 str(row['alert_type']), str(model_version), stamp, stamp, 'Pendiente', str(notes)))
+                 str(row['alert_type']), str(model_version), stamp, stamp, 'Pendiente', str(notes or ''), str(notes or '')))
             return cur.lastrowid
     except sqlite3.IntegrityError as e:
         raise ValueError('Ya existe una orden abierta para este vehículo y componente.') from e
@@ -65,10 +72,13 @@ def update_order(path, order_id, expected_status, status, result=None, notes='')
         raise ValueError('Transición de estado no permitida.')
     if status == 'Realizada' and result not in RESULTS:
         raise ValueError('Es obligatorio registrar un resultado de inspección.')
+    review = str(notes or '').strip() if status == 'Realizada' else None
+    if status == 'Realizada' and not review:
+        raise ValueError('Es obligatorio registrar las observaciones de la revisión.')
     with connect(path) as conn:
-        cur = conn.execute('''UPDATE inspections SET status=?, result=?, notes=?, updated_at=?
+        cur = conn.execute('''UPDATE inspections SET status=?, result=?, review_notes=?, updated_at=?
             WHERE id=? AND status=?''', (status, result if status=='Realizada' else None,
-            str(notes), now(), int(order_id), expected_status))
+            review, now(), int(order_id), expected_status))
         if cur.rowcount != 1:
             raise ValueError('La orden ha cambiado. Actualiza la vista.')
 
@@ -99,9 +109,9 @@ def schedule_batch(path, rows, model_version):
                 if closed_for_reading(conn, row):
                     raise ValueError(f'El vehículo {vid} ya tiene una orden cerrada para esta lectura. Requiere revisión manual justificada.')
                 cur = conn.execute('''INSERT INTO inspections
-                    (vehicle_id,component,reading_time,score,alert_type,model_version,created_at,updated_at,status,notes)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                    (vehicle_id,component,reading_time,score,alert_type,model_version,created_at,updated_at,status,notes,initial_notes)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
                     (vid,'Component X',float(row['time_step']),float(row['score']),str(row['alert_type']),
-                     str(model_version),stamp,stamp,'Programada',''))
+                     str(model_version),stamp,stamp,'Programada','',''))
                 scheduled.append(cur.lastrowid)
     return scheduled

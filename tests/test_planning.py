@@ -51,7 +51,7 @@ class PlanTest(unittest.TestCase):
             db=Path(d)/'db.sqlite3'
             oid=create_order(db,row(2),'active')
             update_order(db,oid,'Pendiente','En curso')
-            update_order(db,oid,'En curso','Realizada','Sin anomalías detectadas')
+            update_order(db,oid,'En curso','Realizada','Sin anomalías detectadas','Revisión completada sin anomalías.')
             with self.assertRaises(ValueError): schedule_batch(db,[row(1),row(2)],'active')
             self.assertEqual(len(list_orders(db)),1)
             newer=dict(row(2),time_step=100.)

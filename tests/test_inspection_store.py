@@ -15,7 +15,7 @@ class StoreTest(unittest.TestCase):
             update_order(db,oid,'Pendiente','Programada')
             update_order(db,oid,'Programada','En curso')
             with self.assertRaises(ValueError): update_order(db,oid,'En curso','Realizada')
-            update_order(db,oid,'En curso','Realizada','Requiere seguimiento')
+            update_order(db,oid,'En curso','Realizada','Requiere seguimiento','Revisado; pendiente de seguimiento.')
             self.assertEqual(list_orders(db)[0]['result'],'Requiere seguimiento')
             with self.assertRaises(ValueError): create_order(db,row,'model-test')
             self.assertNotEqual(create_order(db,row,'model-test','Seguimiento justificado'),oid)
